@@ -8,11 +8,13 @@ import com.ourcut.global.config.SecurityConfig;
 import com.ourcut.global.security.RestAccessDeniedHandler;
 import com.ourcut.global.security.RestAuthenticationEntryPoint;
 import com.ourcut.user.repository.UserRepository;
+import io.jsonwebtoken.JwtException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -87,5 +90,65 @@ class FrameControllerTest {
             .andExpect(status().isNotFound());
 
         System.out.println("[FRAME API TEST][RESULT] 404 반환 및 userId가 서비스로 정확히 전달됨 확인");
+    }
+
+    @Test
+    void unauthenticatedRequestIsRejected() throws Exception {
+        System.out.println("[FRAME API TEST][START] TC-03 - 인증 토큰 없이 조회 시 401");
+
+        mockMvc.perform(get("/api/v1/frames/{id}", UUID.randomUUID()))
+            .andExpect(status().isUnauthorized());
+
+        System.out.println("[FRAME API TEST][RESULT] 401 Unauthorized 확인");
+    }
+
+    @Test
+    void invalidTokenIsRejected() throws Exception {
+        System.out.println("[FRAME API TEST][START] TC-04 - 변조된 토큰으로 조회 시 401");
+        when(jwt.parseUserId("invalid-token")).thenThrow(new JwtException("bad token"));
+
+        mockMvc.perform(get("/api/v1/frames/{id}", UUID.randomUUID())
+                .header("Authorization", "Bearer invalid-token"))
+            .andExpect(status().isUnauthorized());
+
+        System.out.println("[FRAME API TEST][RESULT] 401 Unauthorized 확인");
+    }
+
+    @Test
+    @WithMockUser
+    void invalidUuidFormatReturnsBadRequestWithoutLeakingDetails() throws Exception {
+        System.out.println("[FRAME API TEST][START] TC-13 - 잘못된 UUID 형식 요청 시 400, 내부 정보 미노출");
+
+        MockHttpServletResponse response = mockMvc.perform(get("/api/v1/frames/{id}", "not-a-uuid"))
+            .andExpect(status().isBadRequest())
+            .andReturn().getResponse();
+
+        assertThat(response.getContentAsString()).doesNotContain("com.ourcut");
+        System.out.println("[FRAME API TEST][RESULT] 400 Bad Request, 내부 패키지/스택트레이스 미노출 확인");
+    }
+
+    @Test
+    void deniedAndMissingFrameResponsesAreIndistinguishable() throws Exception {
+        System.out.println("[FRAME API TEST][START] TC-14 - 타인 소유(거부)와 존재하지 않음(미존재) 응답이 동일한지 확인");
+        UUID callerId = UUID.randomUUID();
+        UUID deniedId = UUID.randomUUID();
+        UUID missingId = UUID.randomUUID();
+        when(frames.find(deniedId, callerId)).thenReturn(Optional.empty());
+        when(frames.find(missingId, callerId)).thenReturn(Optional.empty());
+        Authentication caller = new UsernamePasswordAuthenticationToken(
+            callerId, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+
+        MockHttpServletResponse deniedResponse = mockMvc.perform(
+                get("/api/v1/frames/{id}", deniedId).with(authentication(caller)))
+            .andExpect(status().isNotFound())
+            .andReturn().getResponse();
+        MockHttpServletResponse missingResponse = mockMvc.perform(
+                get("/api/v1/frames/{id}", missingId).with(authentication(caller)))
+            .andExpect(status().isNotFound())
+            .andReturn().getResponse();
+
+        assertThat(deniedResponse.getStatus()).isEqualTo(missingResponse.getStatus());
+        assertThat(deniedResponse.getContentAsString()).isEqualTo(missingResponse.getContentAsString());
+        System.out.println("[FRAME API TEST][RESULT] 두 경우 모두 동일한 404 + 동일한 본문(존재 여부를 구별할 수 없음) 확인");
     }
 }

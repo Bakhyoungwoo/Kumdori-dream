@@ -59,6 +59,22 @@ class FrameQueryServiceTest {
     }
 
     @Test
+    void ownershipCheckBlocksBothDirectionsBetweenTwoOwners() {
+        System.out.println("[FRAME SERVICE TEST][START] TC-07 - 양방향 교차검증(A→B, B→A 모두 차단)");
+        service = new FrameQueryService(frames, urls);
+        User userA = new User("a@example.com", "A");
+        User userB = new User("b@example.com", "B");
+        Frame frameOfA = Frame.userUploadedFrame(userA, "A의 프레임", null, "users/a/template.png", 1);
+        Frame frameOfB = Frame.userUploadedFrame(userB, "B의 프레임", null, "users/b/template.png", 1);
+        when(frames.findById(frameOfA.getId())).thenReturn(Optional.of(frameOfA));
+        when(frames.findById(frameOfB.getId())).thenReturn(Optional.of(frameOfB));
+
+        assertThat(service.find(frameOfA.getId(), userB.getId())).isEmpty();
+        assertThat(service.find(frameOfB.getId(), userA.getId())).isEmpty();
+        System.out.println("[FRAME SERVICE TEST][RESULT] B→A, A→B 양방향 모두 차단 확인");
+    }
+
+    @Test
     void missingFrameReturnsEmpty() {
         service = new FrameQueryService(frames, urls);
         UUID missingId = UUID.randomUUID();
