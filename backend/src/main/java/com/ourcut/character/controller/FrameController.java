@@ -2,6 +2,7 @@ package com.ourcut.character.controller;
 
 import com.ourcut.character.dto.FrameResponse;
 import com.ourcut.character.service.FrameQueryService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -28,7 +29,7 @@ public class FrameController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<FrameResponse> get(@PathVariable UUID id) {
-        return frames.find(id).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
+    public ResponseEntity<FrameResponse> get(@AuthenticationPrincipal UUID userId, @PathVariable UUID id) {
+        return frames.find(id, userId).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
     }
 }

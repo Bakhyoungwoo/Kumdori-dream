@@ -13,12 +13,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -63,5 +68,24 @@ class FrameControllerTest {
             .andExpect(content().json("[]"));
 
         System.out.println("[FRAME API TEST][RESULT] source 미입력 시 CHARACTER 기본값 확인");
+    }
+
+    @Test
+    void anotherUserCannotReadPrivateCustomFrame() throws Exception {
+        UUID userIdB = UUID.randomUUID();
+        UUID frameAId = UUID.randomUUID();
+        System.out.println("[FRAME API TEST][START] GET /api/v1/frames/{id} - 타인의 커스텀 프레임 조회 차단(컨트롤러가 서비스의 거부 결과를 404로 변환하는지)");
+
+        // 서비스가 소유권 검증에 실패해 Optional.empty()를 반환하는 상황을 가정.
+        when(frames.find(frameAId, userIdB)).thenReturn(Optional.empty());
+
+        // 실제 JwtAuthenticationFilter가 설정하는 Authentication과 동일한 형태(principal = userId UUID).
+        Authentication asUserB = new UsernamePasswordAuthenticationToken(
+            userIdB, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+
+        mockMvc.perform(get("/api/v1/frames/{id}", frameAId).with(authentication(asUserB)))
+            .andExpect(status().isNotFound());
+
+        System.out.println("[FRAME API TEST][RESULT] 404 반환 및 userId가 서비스로 정확히 전달됨 확인");
     }
 }

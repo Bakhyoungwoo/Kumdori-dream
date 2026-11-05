@@ -29,7 +29,9 @@ public class FrameQueryService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<FrameResponse> find(UUID id) {
-        return frames.findById(id).map(frame -> FrameResponse.from(frame, urls));
+    public Optional<FrameResponse> find(UUID id, UUID userId) {
+        return frames.findById(id)
+            .filter(frame -> frame.getOwner() == null || frame.getOwner().getId().equals(userId))
+            .map(frame -> FrameResponse.from(frame, urls));
     }
 }

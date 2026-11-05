@@ -81,10 +81,7 @@ public class ComposeJobService {
 
     @Transactional(readOnly = true)
     public JobDtos.JobResponse get(UUID userId, UUID jobId) {
-        ComposeJob job = jobs.findById(jobId)
-            .filter(value -> value.getUser().getId().equals(userId))
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
-        return JobDtos.JobResponse.from(job);
+        return JobDtos.JobResponse.from(ownedJob(userId, jobId));
     }
 
     @Transactional(readOnly = true)
