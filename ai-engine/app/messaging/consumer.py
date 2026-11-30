@@ -77,6 +77,10 @@ async def consume_requests() -> None:
         settings.kafka_topic,
         bootstrap_servers=settings.kafka_bootstrap_servers,
         group_id=settings.kafka_group_id,
+        # 처리를 마친 뒤에만 오프셋을 커밋해, 처리 중 Pod가 종료돼도 메시지가 다시 전달되게 한다(at-least-once).
+        enable_auto_commit=False,
+        # 컨슈머 그룹이 처음 생길 때, 그 전에 쌓여 있던 요청도 처리한다.
+        auto_offset_reset="earliest",
         value_deserializer=lambda value: json.loads(value.decode("utf-8")),
     )
     producer = AIOKafkaProducer(
@@ -107,6 +111,7 @@ async def consume_requests() -> None:
                     "offset": message.offset,
                     "error": str(last_error),
                 })
+            await consumer.commit()
     finally:
         await producer.stop()
         await consumer.stop()
