@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.test.EmbeddedKafkaKraftBroker;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.ourcut.job.repository.ComposeJobRepository;
 
 import java.util.List;
@@ -34,7 +35,7 @@ class OutboxRelayKafkaIntegrationTest {
             OutboxEvent event = new OutboxEvent(UUID.randomUUID(), "COMPOSE_REQUESTED", "{}");
             relayProducer = new KafkaTemplate<>(
                 new DefaultKafkaProducerFactory<>(producerProperties(kafka.getBrokersAsString())));
-            OutboxRelay relay = new OutboxRelay(events, jobs, relayProducer, new SimpleMeterRegistry(), "compose.request", 50);
+            OutboxRelay relay = new OutboxRelay(events, jobs, relayProducer, mock(TransactionTemplate.class), new SimpleMeterRegistry(), "compose.request", 50);
 
             // 장애는 테스트 외부에서 주입하지 않고, 통합 테스트 시나리오 중 브로커 종료로 발생시킨다.
             kafka.destroy();
