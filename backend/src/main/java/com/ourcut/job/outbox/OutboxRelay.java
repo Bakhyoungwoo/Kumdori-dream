@@ -6,13 +6,12 @@ import org.apache.kafka.clients.producer.RecordMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.kafka.core.KafkaTemplate;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -24,6 +23,7 @@ public class OutboxRelay {
     private final OutboxEventRepository events;
     private final ComposeJobRepository jobs;
     private final KafkaTemplate<String, String> kafka;
+    private final TransactionTemplate transactionTemplate;
     private final String topic;
     private final int batchSize;
     private final Counter publishedCounter;
@@ -32,12 +32,14 @@ public class OutboxRelay {
     public OutboxRelay(OutboxEventRepository events,
                        ComposeJobRepository jobs,
                        KafkaTemplate<String, String> kafka,
+                       TransactionTemplate transactionTemplate,
                        MeterRegistry meterRegistry,
                        @Value("${app.outbox.topic}") String topic,
                        @Value("${app.outbox.batch-size}") int batchSize) {
         this.events = events;
         this.jobs = jobs;
         this.kafka = kafka;
+        this.transactionTemplate = transactionTemplate;
         this.publishedCounter = Counter.builder("outbox_publish_total")
             .description("Number of outbox events published to Kafka")
             .tag("topic", topic)
@@ -54,11 +56,11 @@ public class OutboxRelay {
 
     @Scheduled(fixedDelayString = "${app.outbox.poll-ms}")
     public void relayPendingEvents() {
-        publish(events.findReadyByStatus(OutboxStatus.PENDING, PageRequest.of(0, batchSize)));
-        publish(events.findReadyByStatus(OutboxStatus.FAILED, PageRequest.of(0, batchSize)));
+        // 같은 클래스 안의 호출은 @Transactional 프록시를 거치지 않으므로 트랜잭션을 직접 연다.
+        // 행 잠금(SKIP LOCKED), 이벤트 상태, 잡 QUEUED 전이가 이 트랜잭션에서 함께 커밋된다.
+        transactionTemplate.executeWithoutResult(status -> publish(events.lockReadyBatch(batchSize)));
     }
 
-    @Transactional
     public void publish(List<OutboxEvent> pending) {
         for (OutboxEvent event : pending) {
             try {
